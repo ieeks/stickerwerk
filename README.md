@@ -1,0 +1,86 @@
+# stickerwerk.
+
+Eigenständiges Sticker-Studio für Manuel. Die fertige `index.html` läuft auf GitHub Pages und enthält alle benötigten Bild-Codecs. Bilder, GIFs und Videos werden im Browser bearbeitet. Kein CDN, kein Konto im Editor, keine Datei-Uploads und keine Analyse-Tracker.
+
+## Enthalten
+
+- Datei-Import: PNG, JPG, GIF, WebP, browserlesbare AVIF/BMP-Dateien und MP4/MOV/WebM-Videos. Maximal 40 MB je Datei.
+- Import öffentlicher X-Posts mit eigenem Worker. Auswahl von Anhängen oder Erzeugen einer Textkarte des Posts.
+- Ziehen, Zoom, Spiegeln, Ausschnitt, Text mit Kontur, Formen, weißer Rand, Hintergrundfarben.
+- Farbe aus dem Bild entfernen. Das ist Color-Keying für einfarbige Hintergründe; keine KI-Erkennung von Personen oder Objekten.
+- Bewegung: Wackeln, Hüpfen, Pulsieren, Panik; Tempo und Ausschnittwahl für GIFs/Videos.
+- Export: PNG (Einzelbild), GIF, statisches und animiertes WebP. Immer 512 × 512 px, maximal 10 Sekunden Animation.
+- Chat-Vorschau, lokale Downloads, Teilen auf unterstützten Geräten.
+
+Die Animation wird mit bis zu 12 Bildern/s exportiert. Bei großen WebP-Dateien werden Qualität und zuletzt Bildrate reduziert. Ausschnitte sind auf 5 Sekunden Quellmaterial begrenzt; bei halbem Tempo sind das bis zu 10 Sekunden Export.
+
+## Sofort ausprobieren
+
+`index.html` in einem Desktop-Browser öffnen und **Demo testen** verwenden. Der Datei-Editor benötigt keinen Server. Auf dem iPhone ist die Verwendung über die veröffentlichte HTTPS-Seite vorgesehen; die iOS-Dateivorschau führt HTML-Anwendungen nicht zuverlässig aus.
+
+Animierte GIFs werden auch ohne die neuere ImageDecoder-API gelesen. Für animiertes WebP als Eingabe ist ImageDecoder nötig; andernfalls zeigt der Editor eine Meldung und bittet um GIF oder Video. Für den WebP-Export ist ein WASM-Encoder direkt eingebettet, falls der Browser selbst kein WebP schreiben kann.
+
+## GitHub Pages
+
+1. Neues öffentliches Repository `stickerwerk` im eigenen GitHub-Konto anlegen.
+2. Den Inhalt dieses Ordners hochladen. `node_modules` und `test-output` gehören nicht ins Repository.
+3. In **Settings → Pages → Build and deployment** die Quelle **Deploy from a branch**, Branch `main`, Ordner `/(root)` wählen.
+4. Die von GitHub angezeigte Website-Adresse öffnen. Bei derselben Pages-Konfiguration wie den anderen Tools ist die Zieladresse `https://manuel.tools/stickerwerk/`.
+
+Die Zieladresse ist eine geplante Adresse; sie ist erst nach erfolgreicher Veröffentlichung aktiv. Ein geplanter Action-Job oder Keepalive ist für diese Anwendung nicht nötig. Für eine Veröffentlichung reicht die bereits gebaute `index.html`; Änderungen an den Quellen werden vor dem Commit neu gebaut.
+
+## X-Importdienst
+
+GitHub Pages stellt die Oberfläche bereit. Der Worker liest den öffentlichen X-Post und lädt die zugehörigen Medien von X. Er nimmt keine lokalen Dateien an. Es gibt keinen beliebigen URL-Proxy: akzeptiert werden nur eine Post-ID und der Index eines daraus ermittelten Anhangs. Medienhosts und Redirects sind auf `pbs.twimg.com` und `video.twimg.com` beschränkt.
+
+Die öffentliche Syndication-Schnittstelle wird ohne X-Konto, Cookies oder API-Schlüssel verwendet. Sie ist nicht als dauerhafte Entwickler-API zugesichert. Gelöschte, geschützte oder von X eingeschränkte Posts können nicht importiert werden. Es gibt keinen automatischen Ausweichdienst. Der Datei-Import funktioniert unabhängig davon.
+
+### Einmalig mit Cloudflare verbinden
+
+Voraussetzung ist ein eigenes Cloudflare-Konto mit Zugriff auf Workers. Es wird kein Konto automatisch angelegt und kein Tarif gebucht.
+
+```bash
+npx wrangler@4.36.0 login
+npm run worker:deploy
+```
+
+Die Konfiguration liegt in `worker/wrangler.jsonc`. Vor dem Deploy `ALLOWED_ORIGINS` auf die tatsächliche Website-Origin prüfen. Voreingestellt sind `https://manuel.tools` und `https://ieeks.github.io`. Eine Origin enthält keinen Unterpfad. Die Ratelimit-Namespace `23181` muss innerhalb des eigenen Cloudflare-Kontos für diesen Dienst frei sein.
+
+Wrangler zeigt nach erfolgreichem Deploy die echte Worker-Adresse an. Diese in **X-Import einrichten** eintragen. Danach einen X-Post-Link laden und ein Medium auswählen. Die Adresse wird lokal im Browser gespeichert. Sie ist kein Geheimnis und enthält keine Zugangsdaten.
+
+Die mitgelieferte Konfiguration begrenzt die Anfragen ungefähr auf 15 je IP und Minute pro Cloudflare-Standort. Cloudflare beschreibt diese Begrenzung als näherungsweise. Der Dienst speichert keine hochgeladenen Dateien; bei Abrufen entstehen die üblichen Verbindungsdaten bei Cloudflare und X.
+
+Zum lokalen Entwickeln kann `http://localhost:8000` zusätzlich bei `ALLOWED_ORIGINS` eingetragen werden. Die lokale Webadresse muss genau mit der tatsächlich verwendeten Origin übereinstimmen.
+
+## WhatsApp
+
+WebP ist der Sticker-Export. Der Editor prüft die Dateigröße gegen 100 KB für ein statisches und 500 KB für ein animiertes WebP und zeigt Überschreitungen ausdrücklich an. Er garantiert keine automatische Installation in WhatsApp. Die verfügbaren Importwege hängen von WhatsApp und dem Betriebssystem ab; gegebenenfalls wird eine Sticker-Import-App benötigt. PNG und GIF können je nach Version über WhatsApps eigenen Sticker-Ersteller verwendet werden.
+
+## Entwicklung
+
+Node.js 24 wurde verwendet. Abhängigkeiten sind in `package-lock.json` festgehalten.
+
+```bash
+npm ci
+npm run build
+npm test
+```
+
+`src/` enthält den lesbaren Editor-Quellcode. `build.mjs` bündelt den Editor und bettet den WebP-Encoder sowie die Lizenztexte in `index.html` ein. Die fertige Datei braucht zur Laufzeit keine npm-Pakete.
+
+## Prüfung am 11.12.2026
+
+- 14 automatisierte Prüfungen bestanden: Link-Verarbeitung, Origins, Weiterleitungen, Dateigrößen, Fehlerfälle, GIF-Komposition, Renderer und WASM-WebP-Export.
+- Animiertes WebP zusätzlich unabhängig mit Pillow dekodiert: 512 × 512, beide Einzelbilder vorhanden, transparente Flächen ohne Nachziehen.
+- Der öffentliche Post `2131257830502219906` wurde über den Import-Code ohne X-Login erfolgreich aufgelöst. Die Live-Verfügbarkeit kann sich ändern.
+- Noch ausstehend: Bedienung auf echten Browsern einschließlich iPhone/Safari, Cloudflare-Deployment und durchgehender Import über die veröffentlichte Website. Der lokale Browsertest konnte in dieser Arbeitsumgebung nicht geöffnet werden.
+
+## Grundlagen und Lizenzen
+
+Eigenständige Umsetzung, keine Verbindung zu XGrind, X oder WhatsApp. Die Bild-Codecs sind Open Source; vollständige Texte stehen in `THIRD_PARTY_LICENSES.txt` und in der gebauten HTML-Datei.
+
+- [WebP-Containerspezifikation](https://developers.google.com/speed/webp/docs/riff_container)
+- [WhatsApp-Stickeranforderungen](https://github.com/WhatsApp/stickers/tree/main/Android)
+- [Öffentlicher Syndication-Abruf als Referenz](https://github.com/vercel/react-tweet/blob/main/packages/react-tweet/src/api/fetch-tweet.ts)
+- [Cloudflare Rate Limiting](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/)
+- [gifuct-js](https://github.com/matt-way/gifuct-js), [gifenc](https://github.com/mattdesl/gifenc), [jSquash](https://github.com/jamsinclair/jSquash)
