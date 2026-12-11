@@ -201,7 +201,19 @@ async function exportSticker() {
     $('resultImage').src = resultUrl; $('download').href = resultUrl; $('download').download = resultFile.name;
     $('resultMeta').textContent = `${format.toUpperCase()} · 512 × 512 px · ${(blob.size / 1024).toFixed(0)} KB${moving ? ` · ${seconds.toFixed(1).replace('.', ',')} s` : ''}`;
     $('sizeNote').textContent = format === 'webp' ? limitMet ? 'Dateigröße innerhalb der WhatsApp-Vorgabe für diesen Stickertyp.' : `Dieser Sticker ist noch größer als ${moving ? 500 : 100} KB. Für WhatsApp bitte einen kürzeren Ausschnitt oder ein ruhigeres Motiv wählen.` : format === 'gif' ? 'GIF ist gut zum Teilen. Für einen WhatsApp-Sticker empfiehlt sich der WebP-Export.' : 'PNG ist ein einzelnes Bild mit transparenter Fläche. Für Bewegung WebP oder GIF wählen.';
-    $('share').hidden = !navigator.canShare?.({ files: [resultFile] }); $('resultDialog').showModal();
+    const canShare = Boolean(navigator.canShare?.({ files: [resultFile] }));
+    const appleTouch = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const photoFormat = format === 'gif' || format === 'png';
+    const photoSave = appleTouch && photoFormat && canShare;
+    $('share').hidden = !canShare;
+    $('share').textContent = photoFormat ? 'Teilen / Fotos ↗' : 'Teilen ↗';
+    $('share').classList.toggle('primary', photoSave);
+    $('saveActions').classList.toggle('photo-save', photoSave);
+    $('saveHint').hidden = !appleTouch;
+    $('saveHint').textContent = photoSave
+      ? 'Für die Foto-Mediathek: „Teilen / Fotos“ → „Bild sichern“. „Datei laden“ speichert in Dateien/Downloads.'
+      : '„Datei laden“ speichert in Dateien/Downloads. Für die Foto-Mediathek GIF oder PNG exportieren und über „Teilen / Fotos“ sichern.';
+    $('resultDialog').showModal();
   } catch (error) { message(`Export fehlgeschlagen: ${error.message}`, true); }
   finally { $('progress').hidden = true; $('export').textContent = 'Sticker erstellen ↗'; setBusy(false); playTime = frozenTime; await draw(frozenTime); }
 }

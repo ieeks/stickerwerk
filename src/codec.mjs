@@ -18,7 +18,12 @@ export async function encodeWebP(canvas, quality = 0.8) {
   }
   // Safari versions without canvas WebP encoding use the bundled libwebp WASM.
   // The binary is embedded by build.mjs; there are no CDN requests.
-  encoder ??= webpFactory({ wasmBinary: Uint8Array.from(atob(WEBP_WASM), c => c.charCodeAt(0)) });
+  encoder ??= webpFactory({
+    wasmBinary: Uint8Array.from(atob(WEBP_WASM), c => c.charCodeAt(0)),
+    // Emscripten otherwise resolves a file URL before checking wasmBinary.
+    // Inline scripts have no import.meta URL; all bytes are already embedded.
+    locateFile: filename => filename,
+  });
   const module = await encoder;
   const rgba = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
   const result = module.encode(rgba.data, canvas.width, canvas.height, { ...defaultOptions, quality: quality * 100, method: 3 });

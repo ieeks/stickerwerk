@@ -1,6 +1,6 @@
 {
   "name": "stickerwerk",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Lokales Sticker-Studio für GitHub Pages mit eigenem X-Importdienst",
   "scripts": {
     "build": "node build.mjs",

@@ -87,6 +87,12 @@ npm test
 - Cloudflare-Produktionsversion nach diesen Korrekturen: `b2e3c279` (11.12.2026). Der Worker-Quellcode entspricht `worker/index.mjs`.
 - Noch ausstehend: Bedienung auf einem echten iPhone/Safari. Die Website ist responsiv gestaltet; ein Gerätestest wird nicht durch den Desktop-Test ersetzt.
 
+## Korrektur v0.1.1
+
+Der Safari-WebP-Fallback hatte im gebündelten Inline-Script keinen gültigen Modulpfad. Emscripten wollte deshalb vor dem Verwenden der bereits eingebetteten WASM-Daten eine URL auflösen. Ein expliziter `locateFile`-Hook verhindert diese unnötige Auflösung. Der neue Regressionstest bündelt den Codec wie in Produktion und führt ihn mit Browser-Globals, ohne Modul-URL und ohne nativen WebP-Encoder aus. Er prüft statisches und animiertes WebP ohne Netzwerkabrufe.
+
+Die Exportaktionen heißen jetzt **Datei laden** und **Teilen / Fotos** (GIF/PNG). Auf iPhone und iPad wird die Foto-Aktion hervorgehoben, wenn die native Dateifreigabe verfügbar ist. Sie öffnet das iOS-Teilen-Menü; dort wählt der Nutzer **Bild sichern**. Ein Website-Download schreibt weiterhin in Dateien/Downloads. Direkter Zugriff der Website auf die Foto-Mediathek wird nicht vorausgesetzt.
+
 ## Grundlagen und Lizenzen
 
 Eigenständige Umsetzung, keine Verbindung zu XGrind, X oder WhatsApp. Die Bild-Codecs sind Open Source; vollständige Texte stehen in `THIRD_PARTY_LICENSES.txt` und in der gebauten HTML-Datei.
