@@ -93,6 +93,18 @@ Der Safari-WebP-Fallback hatte im gebündelten Inline-Script keinen gültigen Mo
 
 Die Exportaktionen heißen jetzt **Datei laden** und **Teilen / Fotos** (GIF/PNG). Auf iPhone und iPad wird die Foto-Aktion hervorgehoben, wenn die native Dateifreigabe verfügbar ist. Sie öffnet das iOS-Teilen-Menü; dort wählt der Nutzer **Bild sichern**. Ein Website-Download schreibt weiterhin in Dateien/Downloads. Direkter Zugriff der Website auf die Foto-Mediathek wird nicht vorausgesetzt.
 
+## Neue Oberfläche v0.2.0
+
+Aufbau nach dem Design „1a · Kamera-App“, mobil zuerst:
+
+- **Start** (hell): X-Link steht ganz oben, weil die meisten GIFs von X kommen. Darunter die Schaltfläche „Link aus der Zwischenablage“ (liest die Zwischenablage erst nach Antippen), die Galerie-Fläche für Bild, GIF oder Video und „Demo ausprobieren“.
+- **Editor** (dunkel): Vorschau füllt den Bildschirm, darunter das Werkzeug-Panel, unten die Leiste Bild · Text · Form · Farbe · Bewegung. Farbe-Entfernen hat einen eigenen Reiter. ✕ und die Zurück-Geste führen zum Start, ohne die Bearbeitung zu verlieren.
+- **Fertig** öffnet ein Export-Sheet mit WebP, GIF oder PNG. Danach zeigt „Bereit für den Chat.“ Datei laden, Teilen, Weiter bearbeiten und Neuer Sticker.
+- X-Posts mit mehreren Medien erscheinen als Kacheln. Vorschaubilder werden bewusst nicht direkt von X geladen.
+- Auf dem Desktop stehen Vorschau und Werkzeuge nebeneinander.
+
+Funktionen, Exportlogik und Importdienst sind unverändert. Weiterhin keine Web-Schriften oder CDN-Abrufe.
+
 ## Grundlagen und Lizenzen
 
 Eigenständige Umsetzung, keine Verbindung zu XGrind, X oder WhatsApp. Die Bild-Codecs sind Open Source; vollständige Texte stehen in `THIRD_PARTY_LICENSES.txt` und in der gebauten HTML-Datei.

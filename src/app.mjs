@@ -12,13 +12,23 @@ const canvas = $('preview');
 try { const saved = localStorage.getItem('stickerwerk:import-api'); if (saved !== null) importApi = serviceOrigin(saved); } catch {}
 
 function message(text, error = false) { $('status').textContent = text; $('status').classList.toggle('error', error); $('status').hidden = !text; }
+$('status').addEventListener('click', () => message(''));
+function showView(name, push = true) {
+  if (document.body.dataset.view === name) return;
+  document.body.dataset.view = name;
+  document.querySelector('meta[name=theme-color]').content = name === 'editor' ? '#0f0f0f' : '#f3f2ee';
+  if (name === 'editor' && push) history.pushState({ view: 'editor' }, '');
+  window.scrollTo(0, 0);
+}
+addEventListener('popstate', () => { stop(); showView(history.state?.view === 'editor' ? 'editor' : 'start', false); });
+function leaveEditor() { stop(); if (history.state?.view === 'editor') history.back(); else showView('start', false); }
 function animated() { return media.duration > 0 || state.motion !== 'none'; }
 function duration() { return Math.min(10, (media.duration ? Math.min(state.clipLength, media.duration - state.clipStart) : 2.6) / state.speed); }
 function mediaTime(t) { return media.duration ? Math.min(media.duration - 0.001, state.clipStart + t * state.speed) : 0; }
 function effectiveTime() { return playing ? (performance.now() - clock) / 1000 % duration() : playTime; }
 function setBusy(value) {
   busy = value;
-  document.querySelectorAll('.studio button,.studio input,.studio textarea,.studio select,.import-card button,.import-card input').forEach(el => { el.disabled = value; });
+  document.querySelectorAll('.studio button,.studio input,.studio textarea,.studio select,.import-card button,.import-card input,#exportDialog button').forEach(el => { el.disabled = value; });
   if (!value) updatePlay();
 }
 function updatePlay() { $('play').disabled = !animated() || busy; $('play').textContent = !animated() ? 'Stillbild' : playing ? 'Ⅱ Pause' : '▶ Abspielen'; $('play').setAttribute('aria-pressed', String(playing)); }
@@ -75,6 +85,7 @@ document.querySelectorAll('[data-group] button[data-value]').forEach(button => b
 }));
 $('presets').querySelectorAll('button').forEach(button => button.addEventListener('click', () => { state.text = button.textContent; changed(); }));
 function selectTab(name, focus = false) {
+  $('canvasHint').hidden = name !== 'image' && !picking;
   document.querySelectorAll('[data-tab]').forEach(button => { const selected = button.dataset.tab === name; button.setAttribute('aria-selected', String(selected)); button.tabIndex = selected ? 0 : -1; if (selected && focus) button.focus(); });
   document.querySelectorAll('.tab-panel').forEach(panel => { panel.hidden = panel.id !== `panel-${name}`; });
 }
@@ -84,7 +95,7 @@ tabs.forEach((button, index) => {
   button.addEventListener('keydown', e => { let i; if (e.key === 'ArrowRight') i = (index + 1) % tabs.length; if (e.key === 'ArrowLeft') i = (index + tabs.length - 1) % tabs.length; if (e.key === 'Home') i = 0; if (e.key === 'End') i = tabs.length - 1; if (i !== undefined) { e.preventDefault(); selectTab(tabs[i].dataset.tab, true); } });
 });
 document.querySelectorAll('[data-preview]').forEach(button => button.addEventListener('click', () => { $('stage').classList.toggle('chat', button.dataset.preview === 'chat'); document.querySelectorAll('[data-preview]').forEach(b => b.setAttribute('aria-pressed', String(b === button))); }));
-function togglePicker(value) { picking = value; $('stage').classList.toggle('picking', value); $('eyedropper').setAttribute('aria-pressed', String(value)); $('canvasHint').textContent = value ? 'Tippe die Hintergrundfarbe im Bild an.' : 'Ziehen zum Verschieben · Dateien auch per Drag & Drop oder Einfügen'; }
+function togglePicker(value) { picking = value; $('canvasHint').hidden = !value && $('tab-image').getAttribute('aria-selected') !== 'true'; $('stage').classList.toggle('picking', value); $('eyedropper').setAttribute('aria-pressed', String(value)); $('canvasHint').textContent = value ? 'Tippe die Hintergrundfarbe im Bild an.' : 'Ziehen zum Verschieben · Dateien auch per Drag & Drop oder Einfügen'; }
 $('eyedropper').addEventListener('click', () => { stop(); togglePicker(!picking); void draw(); });
 let drag;
 canvas.addEventListener('pointerdown', e => {
@@ -109,25 +120,43 @@ async function useFile(file) {
     if (version !== loadVersion) { next.dispose(); return; }
     media.dispose(); media = next; state = defaults(); state.clipLength = Math.min(3, media.duration || 3); playTime = 0; togglePicker(false);
     $('demoLabel').hidden = true; $('mediaInfo').textContent = `${file.name} · ${media.width} × ${media.height}${media.duration ? ` · ${media.duration.toFixed(1).replace('.', ',')} s` : ''}`;
-    sync(); message(''); await draw(0);
+    sync(); message(''); showView('editor'); await draw(0);
   } catch (error) { message(error.message, true); }
   finally { setBusy(false); }
 }
 $('upload').addEventListener('click', () => $('file').click());
 $('file').addEventListener('change', e => { void useFile(e.target.files[0]); e.target.value = ''; });
 document.addEventListener('paste', e => { if (busy || ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return; const file = [...(e.clipboardData?.items || [])].find(item => item.kind === 'file')?.getAsFile(); if (file) { e.preventDefault(); void useFile(file); } });
-document.addEventListener('dragover', e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); $('stage').classList.add('drag-over'); } });
-document.addEventListener('dragleave', e => { if (!e.relatedTarget) $('stage').classList.remove('drag-over'); });
-document.addEventListener('drop', e => { e.preventDefault(); $('stage').classList.remove('drag-over'); void useFile(e.dataTransfer.files[0]); });
+document.addEventListener('dragover', e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); document.body.classList.add('drag-over'); } });
+document.addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('drag-over'); });
+document.addEventListener('drop', e => { e.preventDefault(); document.body.classList.remove('drag-over'); void useFile(e.dataTransfer.files[0]); });
 $('reset').addEventListener('click', () => { stop(); state = defaults(); state.clipLength = Math.min(3, media.duration || 3); togglePicker(false); changed(); message(''); });
-$('demo').addEventListener('click', () => { if (busy) return; stop(); media.dispose(); media = demoMedia(); state = defaults(); $('demoLabel').hidden = false; $('mediaInfo').textContent = 'Eigene Demo · 512 × 512'; togglePicker(false); changed(); message(''); });
+$('demo').addEventListener('click', () => { if (busy) return; stop(); media.dispose(); media = demoMedia(); state = defaults(); $('demoLabel').hidden = false; $('mediaInfo').textContent = 'Eigene Demo · 512 × 512'; togglePicker(false); changed(); message(''); showView('editor'); });
+$('back').addEventListener('click', leaveEditor);
+$('newSticker').addEventListener('click', () => { $('resultDialog').close(); leaveEditor(); });
+if (navigator.clipboard?.readText) {
+  $('pasteLink').hidden = false;
+  $('pasteLink').addEventListener('click', async () => {
+    if (busy) return;
+    try {
+      const text = (await navigator.clipboard.readText()).trim();
+      if (!text) { message('In der Zwischenablage ist kein Link.'); return; }
+      $('xLink').value = text; $('linkForm').requestSubmit();
+    } catch { message('Kein Zugriff auf die Zwischenablage. Bitte den Link ins Feld einfügen.', true); }
+  });
+}
 
 document.querySelectorAll('[data-close]').forEach(button => button.addEventListener('click', () => $(button.dataset.close).close()));
-document.querySelectorAll('dialog').forEach(dialog => dialog.addEventListener('click', e => { if (e.target === dialog) { const r = dialog.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dialog.close(); } }));
+document.querySelectorAll('dialog').forEach(dialog => dialog.addEventListener('click', e => { if (e.target === dialog && !busy) { const r = dialog.getBoundingClientRect(); if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) dialog.close(); } }));
 function settings() { $('apiUrl').value = importApi; $('settingsDialog').showModal(); }
 $('settingsOpen').addEventListener('click', settings); $('settingsFooter').addEventListener('click', settings); $('about').addEventListener('click', () => $('aboutDialog').showModal());
 $('settingsForm').addEventListener('submit', e => { e.preventDefault(); try { importApi = serviceOrigin($('apiUrl').value); let saved = true; try { localStorage.setItem('stickerwerk:import-api', importApi); } catch { saved = false; } $('settingsDialog').close(); message(importApi ? saved ? 'X-Importdienst verbunden. Du kannst jetzt einen Post-Link laden.' : 'X-Importdienst für diese Sitzung verbunden. Dein Browser erlaubt kein dauerhaftes Speichern.' : 'X-Importdienst getrennt.'); } catch (error) { $('apiUrl').setCustomValidity(error.message); $('apiUrl').reportValidity(); } });
 $('apiUrl').addEventListener('input', () => $('apiUrl').setCustomValidity(''));
+function mediaTile(kind, meta, icon, extra = '') {
+  const button = document.createElement('button'); button.type = 'button'; button.className = `media-tile ${extra}`.trim();
+  const parts = [['icon', icon], ['kind', kind], ['meta', meta]].map(([name, text]) => { const span = document.createElement('span'); span.className = name; span.textContent = text; return span; });
+  parts[0].setAttribute('aria-hidden', 'true'); button.append(...parts); return button;
+}
 async function readError(response) { try { return (await response.json()).error || 'Import fehlgeschlagen.'; } catch { return `Import fehlgeschlagen (HTTP ${response.status}).`; } }
 async function downloadX(id, index, info) {
   $('chooseDialog').close(); message('Medium wird über deinen Importdienst geladen …'); setBusy(true);
@@ -153,9 +182,13 @@ $('linkForm').addEventListener('submit', async e => {
     if (!Array.isArray(post.media)) throw new Error('Der Importdienst hat keine gültigen Post-Daten geliefert.');
     setBusy(false);
     $('postText').textContent = post.text || ''; $('mediaChoices').replaceChildren();
-    const postButton = document.createElement('button'); postButton.textContent = '𝕏 Den Post selbst als Sticker';
-    postButton.addEventListener('click', () => { $('chooseDialog').close(); stop(); media.dispose(); media = postMedia(post); state = defaults(); $('demoLabel').hidden = true; $('mediaInfo').textContent = `X-Post · @${post.handle || 'x'} · 512 × 512`; togglePicker(false); changed(); message(''); }); $('mediaChoices').append(postButton);
-    post.media.forEach((item, index) => { const button = document.createElement('button'); button.textContent = `${index + 1}. ${item.type === 'photo' ? 'Bild' : item.type === 'animated_gif' ? 'GIF / Animation' : 'Video'}${item.width ? ` · ${item.width} × ${item.height}` : ''}`; button.addEventListener('click', () => void downloadX(id, index, item)); $('mediaChoices').append(button); });
+    post.media.forEach((item, index) => {
+      const kind = item.type === 'photo' ? ['Bild', '▢'] : item.type === 'animated_gif' ? ['GIF', 'GIF'] : ['Video', '▶'];
+      const button = mediaTile(kind[0], `${index + 1}. Anhang${item.width ? ` · ${item.width} × ${item.height}` : ''}`, kind[1]);
+      button.addEventListener('click', () => void downloadX(id, index, item)); $('mediaChoices').append(button);
+    });
+    const postButton = mediaTile('Den Post selbst', 'als Textkarte', '𝕏', 'post');
+    postButton.addEventListener('click', () => { $('chooseDialog').close(); stop(); media.dispose(); media = postMedia(post); state = defaults(); $('demoLabel').hidden = true; $('mediaInfo').textContent = `X-Post · @${post.handle || 'x'} · 512 × 512`; togglePicker(false); changed(); message(''); showView('editor'); }); $('mediaChoices').append(postButton);
     message(''); $('chooseDialog').showModal();
   } catch (error) { message(error.message === 'Failed to fetch' ? 'Der Importdienst ist nicht erreichbar. Bitte Adresse und erlaubte Website im Dienst prüfen.' : error.message, true); }
   finally { setBusy(false); }
@@ -213,10 +246,16 @@ async function exportSticker() {
     $('saveHint').textContent = photoSave
       ? 'Für die Foto-Mediathek: „Teilen / Fotos“ → „Bild sichern“. „Datei laden“ speichert in Dateien/Downloads.'
       : '„Datei laden“ speichert in Dateien/Downloads. Für die Foto-Mediathek GIF oder PNG exportieren und über „Teilen / Fotos“ sichern.';
-    $('resultDialog').showModal();
-  } catch (error) { message(`Export fehlgeschlagen: ${error.message}`, true); }
+    $('exportDialog').close(); $('resultDialog').showModal();
+  } catch (error) { $('exportDialog').close(); message(`Export fehlgeschlagen: ${error.message}`, true); }
   finally { $('progress').hidden = true; $('export').textContent = 'Sticker erstellen ↗'; setBusy(false); playTime = frozenTime; await draw(frozenTime); }
 }
 $('export').addEventListener('click', () => void exportSticker());
+$('exportOpen').addEventListener('click', () => { if (busy) return; $('exportThumb').src = canvas.toDataURL('image/png'); $('exportDialog').showModal(); });
+document.querySelectorAll('[data-format]').forEach(button => button.addEventListener('click', () => {
+  $('format').value = button.dataset.format;
+  document.querySelectorAll('[data-format]').forEach(other => other.setAttribute('aria-pressed', String(other === button)));
+}));
+$('exportDialog').addEventListener('cancel', e => { if (busy) e.preventDefault(); });
 $('share').addEventListener('click', async () => { if (!resultFile) return; try { await navigator.share({ files: [resultFile], title: 'Mein Sticker' }); } catch (error) { if (error.name !== 'AbortError') message('Teilen ist hier nicht verfügbar. Bitte den Sticker speichern.', true); } });
 sync(); void draw(0);
