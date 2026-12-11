@@ -1,0 +1,11 @@
+import { build } from 'esbuild';
+import { readFile, writeFile } from 'node:fs/promises';
+const wasm = await readFile(new URL('./node_modules/@jsquash/webp/codec/enc/webp_enc.wasm', import.meta.url));
+const result = await build({ entryPoints: ['src/app.mjs'], bundle: true, format: 'iife', minify: true, target: ['safari16', 'chrome100', 'firefox110'], write: false, define: { WEBP_WASM: JSON.stringify(wasm.toString('base64')), 'import.meta.url': '""' }, legalComments: 'inline' });
+const source = await readFile('src/index.html', 'utf8');
+const css = await readFile('src/style.css', 'utf8');
+const js = result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
+const licenses = (await readFile('THIRD_PARTY_LICENSES.txt', 'utf8')).replace(/-->/g, '-- >');
+const html = source.replace('/*APP_STYLE*/', () => css).replace('/*APP_SCRIPT*/', () => js).replace('</html>', () => `<!--\nBundled third-party license notices:\n${licenses}\n-->\n</html>`);
+await writeFile('index.html', html);
+console.log(`Built index.html (${Math.round(Buffer.byteLength(html) / 1024)} KB), with embedded codecs. No runtime CDN dependencies.`);

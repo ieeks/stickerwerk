@@ -1,0 +1,14 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "stickerwerk-import",
+  "main": "index.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "vars": {
+    "ALLOWED_ORIGINS": "https://manuel.tools,https://ieeks.github.io"
+  },
+  "ratelimits": [
+    { "name": "REQUEST_RATE_LIMITER", "namespace_id": "23181", "simple": { "limit": 15, "period": 60 } }
+  ],
+  "observability": { "enabled": false }
+}

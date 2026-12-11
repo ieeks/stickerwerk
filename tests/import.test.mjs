@@ -1,0 +1,60 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { postId, serviceOrigin } from '../src/xlink.mjs';
+import { extractMedia, handle } from '../worker/index.mjs';
+const origin = 'https://manuel.tools';
+const req = (path, site = origin, init = {}) => new Request(`https://import.example${path}`, { ...init, headers: { Origin: site, ...init.headers } });
+const fixture = { id_str: '12345', __typename: 'Tweet', text: 'Example', user: { name: 'Example', screen_name: 'example' }, media_details: [
+  { type: 'photo', media_url_https: 'https://pbs.twimg.com/media/example.jpg', original_info: { width: 800, height: 600 } },
+  { type: 'animated_gif', video_info: { variants: [{ content_type: 'video/mp4', bitrate: 3000000, url: 'https://video.twimg.com/high.mp4' }, { content_type: 'video/mp4', bitrate: 800000, url: 'https://video.twimg.com/small.mp4' }] } },
+] };
+test('X links preserve long IDs, mobile links, attachment paths and query strings', () => {
+  assert.equal(postId('https://x.com/felixflaus/status/2131257830502219906?s=12'), '2131257830502219906');
+  assert.equal(postId('https://twitter.com/i/web/status/12345'), '12345');
+  assert.equal(postId('https://mobile.twitter.com/user/status/12345/photo/1'), '12345');
+  for (const link of ['https://x.com.evil.example/a/status/12', 'https://x.com@evil.example/a/status/12', 'javascript:alert(1)', 'https://x.com/home', 'http://x.com/a/status/1']) assert.throws(() => postId(link));
+});
+test('import configuration requires a secure, clean origin', () => {
+  assert.equal(serviceOrigin(' https://example.workers.dev/ '), 'https://example.workers.dev');
+  assert.equal(serviceOrigin('http://127.0.0.1:8787'), 'http://127.0.0.1:8787');
+  for (const url of ['http://example.com', 'https://user:pass@example.com', 'https://example.com/api', 'https://example.com/?token=abc']) assert.throws(() => serviceOrigin(url));
+});
+test('media extraction selects a sticker-sized MP4 and filters foreign hosts', () => {
+  const media = extractMedia(fixture); assert.equal(media.length, 2); assert.equal(media[1].url, 'https://video.twimg.com/small.mp4');
+  assert.deepEqual(extractMedia({ media_details: [{ type: 'photo', media_url_https: 'https://evil.example/x.jpg' }] }), []);
+});
+test('unapproved origins and writes do not reach X', async () => {
+  let calls = 0; const noFetch = () => { calls++; throw new Error('should not fetch'); };
+  assert.equal((await handle(req('/post?id=12345', 'https://evil.example'), {}, noFetch)).status, 403);
+  assert.equal((await handle(req('/post?id=12345', origin, { method: 'POST' }), {}, noFetch)).status, 405);
+  assert.equal((await handle(req('/post?id=https://evil.example'), {}, noFetch)).status, 400);
+  assert.equal(calls, 0);
+});
+test('metadata does not expose a generic media proxy', async () => {
+  let calledUrl;
+  const response = await handle(req('/post?id=12345'), {}, async url => { calledUrl = url; return Response.json(fixture); });
+  assert.equal(response.status, 200); assert.equal(response.headers.get('Access-Control-Allow-Origin'), origin);
+  const body = await response.json(); assert.equal(body.media.length, 2); assert.equal(body.media[0].url, undefined);
+  assert.equal(new URL(calledUrl).hostname, 'cdn.syndication.twimg.com');
+});
+test('media redirects cannot target external or private services', async () => {
+  let calls = 0;
+  const response = await handle(req('/media?id=12345&index=0'), {}, async () => ++calls === 1 ? Response.json(fixture) : new Response(null, { status: 302, headers: { Location: 'http://127.0.0.1/secrets' } }));
+  assert.equal(response.status, 502); assert.equal(calls, 2);
+});
+test('oversized media is rejected before the browser receives a file', async () => {
+  let calls = 0;
+  const response = await handle(req('/media?id=12345&index=0'), {}, async () => ++calls === 1 ? Response.json(fixture) : new Response('big', { headers: { 'Content-Type': 'image/jpeg', 'Content-Length': String(41 * 1024 * 1024) } }));
+  assert.equal(response.status, 413);
+});
+test('public media streams use their real MIME type', async () => {
+  let calls = 0;
+  const response = await handle(req('/media?id=12345&index=0'), {}, async () => ++calls === 1 ? Response.json(fixture) : new Response(new Uint8Array([1, 2, 3]), { headers: { 'Content-Type': 'image/jpeg' } }));
+  assert.equal(response.status, 200); assert.equal(response.headers.get('Content-Type'), 'image/jpeg'); assert.equal((await response.arrayBuffer()).byteLength, 3);
+});
+test('unavailable posts and rate limits give useful failures', async () => {
+  const rate = { REQUEST_RATE_LIMITER: { limit: async () => ({ success: false }) } };
+  assert.equal((await handle(req('/post?id=12345'), rate, async () => { throw Error('must not fetch'); })).status, 429);
+  assert.equal((await handle(req('/post?id=12345'), {}, async () => Response.json({}))).status, 404);
+  assert.equal((await handle(req('/post?id=12345'), {}, async () => new Response(null, { status: 429 }))).status, 429);
+});
