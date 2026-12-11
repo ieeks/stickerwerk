@@ -34,7 +34,7 @@ export async function fetchPost(id, fetcher = fetch) {
   const token = ((Number(id) / 1e15) * Math.PI).toString(36).replace(/(0+|\.)/g, '');
   const url = new URL('https://cdn.syndication.twimg.com/tweet-result');
   url.searchParams.set('id', id); url.searchParams.set('lang', 'en'); url.searchParams.set('token', token);
-  const response = await fetcher(url.href, { headers: { Accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(20000) });
+  const response = await fetcher(url.href, { headers: { Accept: 'application/json', 'User-Agent': 'stickerwerk/0.1 (+https://manuel.tools/stickerwerk/)' }, redirect: 'manual', signal: AbortSignal.timeout(20000) });
   if (!response.ok) throw new ImportError('X stellt diesen Post gerade nicht bereit. Bitte die Datei direkt importieren.', response.status === 429 ? 429 : 502);
   const tweet = await response.json();
   if (!tweet.id_str || tweet.__typename === 'TweetTombstone' || tweet.id_str !== id) throw new ImportError('Der Post ist nicht öffentlich abrufbar, gelöscht oder von X eingeschränkt.', 404);

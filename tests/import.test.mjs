@@ -31,11 +31,13 @@ test('unapproved origins and writes do not reach X', async () => {
   assert.equal(calls, 0);
 });
 test('metadata does not expose a generic media proxy', async () => {
-  let calledUrl;
-  const response = await handle(req('/post?id=12345'), {}, async url => { calledUrl = url; return Response.json(fixture); });
+  let calledUrl, calledOptions;
+  const response = await handle(req('/post?id=12345'), {}, async (url, options) => { calledUrl = url; calledOptions = options; return Response.json(fixture); });
   assert.equal(response.status, 200); assert.equal(response.headers.get('Access-Control-Allow-Origin'), origin);
   const body = await response.json(); assert.equal(body.media.length, 2); assert.equal(body.media[0].url, undefined);
   assert.equal(new URL(calledUrl).hostname, 'cdn.syndication.twimg.com');
+  assert.equal(calledOptions.redirect, 'manual');
+  assert.match(calledOptions.headers['User-Agent'], /^stickerwerk\//);
 });
 test('media redirects cannot target external or private services', async () => {
   let calls = 0;

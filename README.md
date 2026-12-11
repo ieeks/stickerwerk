@@ -14,6 +14,14 @@ Eigenständiges Sticker-Studio für Manuel. Die fertige `index.html` läuft auf 
 
 Die Animation wird mit bis zu 12 Bildern/s exportiert. Bei großen WebP-Dateien werden Qualität und zuletzt Bildrate reduziert. Ausschnitte sind auf 5 Sekunden Quellmaterial begrenzt; bei halbem Tempo sind das bis zu 10 Sekunden Export.
 
+## Veröffentlichte Version
+
+- Website: https://manuel.tools/stickerwerk/
+- Repository: https://github.com/ieeks/stickerwerk
+- X-Importdienst: https://stickerwerk-import.gxnpny5jhn.workers.dev
+
+Der Importdienst ist bereits voreingestellt. Auf dem iPhone und in anderen Browsern genügt es, die Website zu öffnen und einen X-Link einzufügen oder eine Datei auszuwählen. Eine abweichende Dienstadresse kann weiterhin lokal in den Einstellungen gespeichert werden.
+
 ## Sofort ausprobieren
 
 `index.html` in einem Desktop-Browser öffnen und **Demo testen** verwenden. Der Datei-Editor benötigt keinen Server. Auf dem iPhone ist die Verwendung über die veröffentlichte HTTPS-Seite vorgesehen; die iOS-Dateivorschau führt HTML-Anwendungen nicht zuverlässig aus.
@@ -27,7 +35,7 @@ Animierte GIFs werden auch ohne die neuere ImageDecoder-API gelesen. Für animie
 3. In **Settings → Pages → Build and deployment** die Quelle **Deploy from a branch**, Branch `main`, Ordner `/(root)` wählen.
 4. Die von GitHub angezeigte Website-Adresse öffnen. Bei derselben Pages-Konfiguration wie den anderen Tools ist die Zieladresse `https://manuel.tools/stickerwerk/`.
 
-Die Zieladresse ist eine geplante Adresse; sie ist erst nach erfolgreicher Veröffentlichung aktiv. Ein geplanter Action-Job oder Keepalive ist für diese Anwendung nicht nötig. Für eine Veröffentlichung reicht die bereits gebaute `index.html`; Änderungen an den Quellen werden vor dem Commit neu gebaut.
+Die oben verlinkte Veröffentlichung wurde am 11.12.2026 aktiviert. Für weitere eigene Kopien gilt die von GitHub angezeigte Adresse. Ein geplanter Action-Job oder Keepalive ist für diese Anwendung nicht nötig. Für eine Veröffentlichung reicht die bereits gebaute `index.html`; Änderungen an den Quellen werden vor dem Commit neu gebaut.
 
 ## X-Importdienst
 
@@ -46,7 +54,7 @@ npm run worker:deploy
 
 Die Konfiguration liegt in `worker/wrangler.jsonc`. Vor dem Deploy `ALLOWED_ORIGINS` auf die tatsächliche Website-Origin prüfen. Voreingestellt sind `https://manuel.tools` und `https://ieeks.github.io`. Eine Origin enthält keinen Unterpfad. Die Ratelimit-Namespace `23181` muss innerhalb des eigenen Cloudflare-Kontos für diesen Dienst frei sein.
 
-Wrangler zeigt nach erfolgreichem Deploy die echte Worker-Adresse an. Diese in **X-Import einrichten** eintragen. Danach einen X-Post-Link laden und ein Medium auswählen. Die Adresse wird lokal im Browser gespeichert. Sie ist kein Geheimnis und enthält keine Zugangsdaten.
+Wrangler zeigt nach erfolgreichem Deploy die echte Worker-Adresse an. Für eine eigene Kopie diese in **X-Import-Einstellungen** eintragen oder `DEFAULT_IMPORT_API` in `src/app.mjs` anpassen und neu bauen. Danach einen X-Post-Link laden und ein Medium auswählen. Die Adresse wird lokal im Browser gespeichert. Sie ist kein Geheimnis und enthält keine Zugangsdaten.
 
 Die mitgelieferte Konfiguration begrenzt die Anfragen ungefähr auf 15 je IP und Minute pro Cloudflare-Standort. Cloudflare beschreibt diese Begrenzung als näherungsweise. Der Dienst speichert keine hochgeladenen Dateien; bei Abrufen entstehen die üblichen Verbindungsdaten bei Cloudflare und X.
 
@@ -73,7 +81,11 @@ npm test
 - 14 automatisierte Prüfungen bestanden: Link-Verarbeitung, Origins, Weiterleitungen, Dateigrößen, Fehlerfälle, GIF-Komposition, Renderer und WASM-WebP-Export.
 - Animiertes WebP zusätzlich unabhängig mit Pillow dekodiert: 512 × 512, beide Einzelbilder vorhanden, transparente Flächen ohne Nachziehen.
 - Der öffentliche Post `2131257830502219906` wurde über den Import-Code ohne X-Login erfolgreich aufgelöst. Die Live-Verfügbarkeit kann sich ändern.
-- Noch ausstehend: Bedienung auf echten Browsern einschließlich iPhone/Safari, Cloudflare-Deployment und durchgehender Import über die veröffentlichte Website. Der lokale Browsertest konnte in dieser Arbeitsumgebung nicht geöffnet werden.
+- GitHub Pages und Cloudflare-Worker veröffentlicht; Abrufbegrenzung auf 15 Anfragen pro IP und Minute pro Cloudflare-Standort eingerichtet, Worker-Logs deaktiviert.
+- Im Live-Browser geprüft: Text und Bewegung, animierter WebP-Export aus der Demo sowie vollständiger Ablauf X-Link → Videoauswahl → Download vom eigenen Worker → Videoverarbeitung → WebP-Export. Der getestete X-Sticker hatte 512 × 512 px, 2,6 Sekunden und 174 KB.
+- Cloudflare-spezifische Korrektur: Für Metadaten `redirect: 'manual'` statt des dort ohne zusätzliches Flag unzulässigen Werts `'error'`; eigene Client-Kennung für den X-Abruf. Keine Umleitungen der Metadatenanfrage werden automatisch verfolgt.
+- Cloudflare-Produktionsversion nach diesen Korrekturen: `b2e3c279` (11.12.2026). Der Worker-Quellcode entspricht `worker/index.mjs`.
+- Noch ausstehend: Bedienung auf einem echten iPhone/Safari. Die Website ist responsiv gestaltet; ein Gerätestest wird nicht durch den Desktop-Test ersetzt.
 
 ## Grundlagen und Lizenzen
 

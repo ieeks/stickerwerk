@@ -4,11 +4,12 @@ import { canvasBlob, encodeWebP, gifWriter, finishWebP, tick } from './codec.mjs
 import { postId, serviceOrigin } from './xlink.mjs';
 
 const $ = id => document.getElementById(id);
+const DEFAULT_IMPORT_API = 'https://stickerwerk-import.gxnpny5jhn.workers.dev';
 const defaults = () => ({ zoom: 1, x: 0, y: 0, mirror: false, fit: 'contain', shape: 'original', border: 8, background: 'transparent', text: '', textSize: 48, textPosition: 'bottom', textColor: '#ffffff', font: 'round', motion: 'none', speed: 1, keyEnabled: false, keyColor: '#ffffff', tolerance: 35, clipStart: 0, clipLength: 3 });
 let state = defaults(), media = demoMedia(), playing = false, playTime = 0, clock = 0, painting = false, busy = false, picking = false;
-let resultUrl, resultFile, importApi = '', loadVersion = 0;
+let resultUrl, resultFile, importApi = DEFAULT_IMPORT_API, loadVersion = 0;
 const canvas = $('preview');
-try { importApi = serviceOrigin(localStorage.getItem('stickerwerk:import-api') || ''); } catch {}
+try { const saved = localStorage.getItem('stickerwerk:import-api'); if (saved !== null) importApi = serviceOrigin(saved); } catch {}
 
 function message(text, error = false) { $('status').textContent = text; $('status').classList.toggle('error', error); $('status').hidden = !text; }
 function animated() { return media.duration > 0 || state.motion !== 'none'; }
