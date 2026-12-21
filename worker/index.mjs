@@ -12,7 +12,9 @@ function safeMediaUrl(input) {
 }
 export function extractMedia(tweet) {
   const results = [];
-  for (const media of tweet.media_details || []) {
+  // Syndication uses mediaDetails. Keep the older alias for existing responses.
+  const details = Array.isArray(tweet.mediaDetails) ? tweet.mediaDetails : Array.isArray(tweet.media_details) ? tweet.media_details : [];
+  for (const media of details) {
     if (media.type === 'photo') {
       const url = safeMediaUrl(media.media_url_https);
       if (url) results.push({ type: 'photo', url, width: media.original_info?.width, height: media.original_info?.height });
@@ -35,7 +37,12 @@ export async function fetchPost(id, fetcher = fetch) {
   const url = new URL('https://cdn.syndication.twimg.com/tweet-result');
   url.searchParams.set('id', id); url.searchParams.set('lang', 'en'); url.searchParams.set('token', token);
   const response = await fetcher(url.href, { headers: { Accept: 'application/json', 'User-Agent': 'stickerwerk/0.1 (+https://manuel.tools/stickerwerk/)' }, redirect: 'manual', signal: AbortSignal.timeout(20000) });
-  if (!response.ok) throw new ImportError('X stellt diesen Post gerade nicht bereit. Bitte die Datei direkt importieren.', response.status === 429 ? 429 : 502);
+  if (!response.ok) {
+    const message = response.status === 403
+      ? 'X lehnt den automatischen Abruf ab (HTTP 403). Bitte die Datei direkt importieren.'
+      : `Der X-Abruf ist fehlgeschlagen (HTTP ${response.status}). Bitte die Datei direkt importieren.`;
+    throw new ImportError(message, response.status === 429 ? 429 : 502);
+  }
   const tweet = await response.json();
   if (!tweet.id_str || tweet.__typename === 'TweetTombstone' || tweet.id_str !== id) throw new ImportError('Der Post ist nicht öffentlich abrufbar, gelöscht oder von X eingeschränkt.', 404);
   return { id, text: String(tweet.text || '').slice(0, 8000), author: String(tweet.user?.name || '').slice(0, 120), handle: String(tweet.user?.screen_name || '').slice(0, 50), media: extractMedia(tweet) };
@@ -74,7 +81,7 @@ export async function handle(request, env = {}, fetcher = fetch) {
   if (request.method !== 'GET') return json({ error: 'Nur lesende Anfragen sind erlaubt.' }, 405, origin);
   try {
     const url = new URL(request.url);
-    if (url.pathname === '/health') return json({ ok: true, service: 'stickerwerk-import', version: '0.1.0' }, 200, origin);
+    if (url.pathname === '/health') return json({ ok: true, service: 'stickerwerk-import', version: '0.1.1' }, 200, origin);
     if (!['/post', '/media'].includes(url.pathname)) throw new ImportError('Unbekannter Importpfad.', 404);
     const id = url.searchParams.get('id'); if (!id || !ID.test(id)) throw new ImportError('Ungültige Post-ID.');
     if (env.REQUEST_RATE_LIMITER) {

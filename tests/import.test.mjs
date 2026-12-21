@@ -4,7 +4,9 @@ import { postId, serviceOrigin } from '../src/xlink.mjs';
 import { extractMedia, handle } from '../worker/index.mjs';
 const origin = 'https://manuel.tools';
 const req = (path, site = origin, init = {}) => new Request(`https://import.example${path}`, { ...init, headers: { Origin: site, ...init.headers } });
-const fixture = { id_str: '12345', __typename: 'Tweet', text: 'Example', user: { name: 'Example', screen_name: 'example' }, media_details: [
+// Match the syndication response shape; the legacy snake_case field is optional.
+// https://github.com/vercel/react-tweet/blob/main/packages/react-tweet/src/api/types/tweet.ts
+const fixture = { id_str: '12345', __typename: 'Tweet', text: 'Example', user: { name: 'Example', screen_name: 'example' }, mediaDetails: [
   { type: 'photo', media_url_https: 'https://pbs.twimg.com/media/example.jpg', original_info: { width: 800, height: 600 } },
   { type: 'animated_gif', video_info: { variants: [{ content_type: 'video/mp4', bitrate: 3000000, url: 'https://video.twimg.com/high.mp4' }, { content_type: 'video/mp4', bitrate: 800000, url: 'https://video.twimg.com/small.mp4' }] } },
 ] };
@@ -21,7 +23,20 @@ test('import configuration requires a secure, clean origin', () => {
 });
 test('media extraction selects a sticker-sized MP4 and filters foreign hosts', () => {
   const media = extractMedia(fixture); assert.equal(media.length, 2); assert.equal(media[1].url, 'https://video.twimg.com/small.mp4');
-  assert.deepEqual(extractMedia({ media_details: [{ type: 'photo', media_url_https: 'https://evil.example/x.jpg' }] }), []);
+  assert.deepEqual(media.map(item => item.type), ['photo', 'animated_gif']);
+  assert.deepEqual(extractMedia({ mediaDetails: [{ type: 'photo', media_url_https: 'https://evil.example/x.jpg' }] }), []);
+});
+test('media extraction still accepts the legacy media_details field', () => {
+  const media = extractMedia({ media_details: fixture.mediaDetails });
+  assert.equal(media.length, 2);
+  assert.equal(media[0].url, 'https://pbs.twimg.com/media/example.jpg');
+  assert.equal(media[1].url, 'https://video.twimg.com/small.mp4');
+});
+test('photo and video fallback fields work when there is no mediaDetails list', () => {
+  const media = extractMedia({ photos: [{ url: 'https://pbs.twimg.com/media/example.jpg', width: 800, height: 600 }], video: { variants: [{ type: 'video/mp4', src: 'https://video.twimg.com/small.mp4' }] } });
+  assert.deepEqual(media.map(item => item.type), ['photo', 'video']);
+  assert.equal(media[0].width, 800);
+  assert.equal(media[1].url, 'https://video.twimg.com/small.mp4');
 });
 test('unapproved origins and writes do not reach X', async () => {
   let calls = 0; const noFetch = () => { calls++; throw new Error('should not fetch'); };
@@ -59,4 +74,15 @@ test('unavailable posts and rate limits give useful failures', async () => {
   assert.equal((await handle(req('/post?id=12345'), rate, async () => { throw Error('must not fetch'); })).status, 429);
   assert.equal((await handle(req('/post?id=12345'), {}, async () => Response.json({}))).status, 404);
   assert.equal((await handle(req('/post?id=12345'), {}, async () => new Response(null, { status: 429 }))).status, 429);
+});
+test('upstream failures report the X HTTP status without claiming the post is missing', async () => {
+  for (const status of [403, 429, 503]) {
+    let calls = 0;
+    const response = await handle(req('/post?id=12345'), {}, async () => { calls++; return new Response(null, { status }); });
+    assert.equal(response.status, status === 429 ? 429 : 502);
+    assert.equal(calls, 1);
+    const { error } = await response.json();
+    assert.match(error, new RegExp(`HTTP ${status}`));
+    assert.doesNotMatch(error, /Post gerade nicht bereit|gelöscht/);
+  }
 });

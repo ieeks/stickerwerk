@@ -105,6 +105,14 @@ Aufbau nach dem Design „1a · Kamera-App“, mobil zuerst:
 
 Funktionen, Exportlogik und Importdienst sind unverändert. Weiterhin keine Web-Schriften oder CDN-Abrufe.
 
+## X-Import-Prüfung am 21.12.2026
+
+Die beiden Posts `2134675940009734202` und `2131257830502219906` werden vom aktuellen Abrufweg mit HTTP 403 abgelehnt, sowohl über den veröffentlichten Worker als auch mit demselben Importcode direkt außerhalb von Cloudflare. Der Healthcheck des Workers antwortet erfolgreich. Die öffentliche oEmbed-Abfrage des ersten Posts funktioniert weiterhin. Damit ist der Fehler auf den Abruf über die verwendete Syndication-Schnittstelle eingegrenzt; die genaue Ursache ihrer Ablehnung ist damit nicht bewiesen.
+
+Zusätzlich wurde ein eigener Verarbeitungsfehler behoben: Die Medienliste der Syndication-Antwort heißt `mediaDetails`. Bisher wurde nur `media_details` berücksichtigt und auf die vereinfachten Felder `photos`/`video` zurückgegriffen. Dadurch konnten Anhänge fehlen. Die Tests verwenden jetzt die eigentliche Antwortform und prüfen die bisherigen Ausweichfelder weiterhin.
+
+Der Worker meldet bei einer Ablehnung den erhaltenen HTTP-Status, statt daraus eine Aussage über die Verfügbarkeit des einzelnen Posts abzuleiten. Seine Health-Version ist dafür `0.1.1`. Diese Korrekturen heben eine Ablehnung durch X nicht auf und sind kein Nachweis eines wieder funktionierenden Live-Imports. Die automatisierten Importtests verwenden kontrollierte Antworten; ein vollständiger Live-Test erfordert einen erfolgreichen echten Medienabruf.
+
 ## Grundlagen und Lizenzen
 
 Eigenständige Umsetzung, keine Verbindung zu XGrind, X oder WhatsApp. Die Bild-Codecs sind Open Source; vollständige Texte stehen in `THIRD_PARTY_LICENSES.txt` und in der gebauten HTML-Datei.
