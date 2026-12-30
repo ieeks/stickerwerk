@@ -1,6 +1,6 @@
 import { loadMedia, demoMedia, postMedia, makeCanvas } from './media.mjs';
 import { render, rawLayer } from './render.mjs';
-import { canvasBlob, encodeWebP, gifWriter, finishWebP, tick } from './codec.mjs';
+import { canvasBlob, encodeWebP, gifRates, gifWriter, finishWebP, tick } from './codec.mjs';
 import { postId, serviceOrigin } from './xlink.mjs';
 
 const $ = id => document.getElementById(id);
@@ -28,7 +28,7 @@ function mediaTime(t) { return media.duration ? Math.min(media.duration - 0.001,
 function effectiveTime() { return playing ? (performance.now() - clock) / 1000 % duration() : playTime; }
 function setBusy(value) {
   busy = value;
-  document.querySelectorAll('.studio button,.studio input,.studio textarea,.studio select,.import-card button,.import-card input,#exportDialog button').forEach(el => { el.disabled = value; });
+  document.querySelectorAll('.studio button,.studio input,.studio textarea,.studio select,.import-card button,.import-card input,#exportDialog button,#exportDialog select,#exportDialog input').forEach(el => { el.disabled = value; });
   if (!value) updatePlay();
 }
 function updatePlay() { $('play').disabled = !animated() || busy; $('play').textContent = !animated() ? 'Stillbild' : playing ? 'Ⅱ Pause' : '▶ Abspielen'; $('play').setAttribute('aria-pressed', String(playing)); }
@@ -112,12 +112,14 @@ canvas.addEventListener('pointermove', e => { if (!drag || drag.id !== e.pointer
 canvas.addEventListener('pointerup', () => { drag = null; }); canvas.addEventListener('pointercancel', () => { drag = null; });
 canvas.addEventListener('wheel', e => { if (busy) return; e.preventDefault(); state.zoom = Math.max(0.5, Math.min(2.5, state.zoom - Math.sign(e.deltaY) * 0.05)); sync(); void draw(); }, { passive: false });
 
-async function useFile(file) {
+async function useFile(file, fromX = false) {
   if (!file || busy) return;
   const version = ++loadVersion; stop(); setBusy(true); message('Datei wird lokal geöffnet …');
   try {
     const next = await loadMedia(file); await next.prepare(0);
     if (version !== loadVersion) { next.dispose(); return; }
+    if (fromX && file.type === 'video/mp4') next.originalName = file.name;
+    $('nativeSize').checked = false;
     media.dispose(); media = next; state = defaults(); state.clipLength = Math.min(3, media.duration || 3); playTime = 0; togglePicker(false);
     $('demoLabel').hidden = true; $('mediaInfo').textContent = `${file.name} · ${media.width} × ${media.height}${media.duration ? ` · ${media.duration.toFixed(1).replace('.', ',')} s` : ''}`;
     sync(); message(''); showView('editor'); await draw(0);
@@ -166,7 +168,7 @@ async function downloadX(id, index, info) {
     const blob = await response.blob();
     if (blob.size > 40 * 1024 * 1024) throw new Error('Das Medium ist größer als 40 MB. Bitte als kürzere Datei importieren.');
     const extension = blob.type.startsWith('video/') ? 'mp4' : blob.type.includes('png') ? 'png' : blob.type.includes('webp') ? 'webp' : 'jpg';
-    setBusy(false); await useFile(new File([blob], `x-${id}-${index + 1}.${extension}`, { type: blob.type }));
+    setBusy(false); await useFile(new File([blob], `x-${id}-${index + 1}.${extension}`, { type: blob.type }), true);
   } catch (error) { message(error.message === 'Failed to fetch' ? 'Der Importdienst ist nicht erreichbar. Bitte Adresse und erlaubte Website im Dienst prüfen.' : error.message, true); }
   finally { setBusy(false); }
 }
@@ -200,7 +202,8 @@ async function exportSticker() {
   const frozenTime = effectiveTime(); stop();
   while (painting) await tick();
   setBusy(true); progress(0); $('export').textContent = 'Wird erstellt …'; message('');
-  const format = $('format').value, output = makeCanvas();
+  const format = $('format').value, output = makeCanvas(exportSize());
+  const level = $('gifQuality').value;
   let blob;
   try {
     const moving = animated() && format !== 'png';
@@ -208,13 +211,15 @@ async function exportSticker() {
     let quality = 0.83, budget = moving ? 500 * 1024 : 100 * 1024;
     let limitMet = true;
     for (let attempt = 0; attempt < (format === 'webp' ? 3 : 1); attempt++) {
-      const count = moving ? Math.max(2, Math.ceil(seconds * (attempt === 2 ? 8 : 12))) : 1;
-      const frames = [], gif = format === 'gif' ? gifWriter() : null;
+      const fps = format === 'gif' ? gifRates[level] : attempt === 2 ? 8 : 12;
+      const count = moving ? Math.max(1, Math.ceil(seconds * fps)) : 1;
+      const centiseconds = Math.round(seconds * 100);
+      const frames = [], gif = format === 'gif' ? gifWriter(level) : null;
       for (let i = 0; i < count; i++) {
         const time = moving ? i / count * seconds : frozenTime;
         await media.prepare(mediaTime(time)); render(output, media, state, time * state.speed);
         if (format === 'png') blob = await canvasBlob(output, 'image/png');
-        else if (format === 'gif') gif.add(output, moving ? seconds * 1000 / count : 1000);
+        else if (format === 'gif') gif.add(output, moving ? 10 * (Math.round((i + 1) * centiseconds / count) - Math.round(i * centiseconds / count)) : 1000);
         else {
           const bytes = await encodeWebP(output, quality);
           if (moving) frames.push({ bytes, duration: Math.round((i + 1) * seconds * 1000 / count) - Math.round(i * seconds * 1000 / count) });
@@ -232,7 +237,7 @@ async function exportSticker() {
     resultUrl = URL.createObjectURL(blob);
     resultFile = new File([blob], `stickerwerk-${new Date().toISOString().replace(/[:.]/g, '-')}.${format}`, { type: blob.type });
     $('resultImage').src = resultUrl; $('download').href = resultUrl; $('download').download = resultFile.name;
-    $('resultMeta').textContent = `${format.toUpperCase()} · 512 × 512 px · ${(blob.size / 1024).toFixed(0)} KB${moving ? ` · ${seconds.toFixed(1).replace('.', ',')} s` : ''}`;
+    $('resultMeta').textContent = `${format.toUpperCase()} · ${output.width} × ${output.height} px · ${(blob.size / 1024).toFixed(0)} KB${moving ? ` · ${seconds.toFixed(1).replace('.', ',')} s` : ''}`;
     $('sizeNote').textContent = format === 'webp' ? limitMet ? 'Dateigröße innerhalb der WhatsApp-Vorgabe für diesen Stickertyp.' : `Dieser Sticker ist noch größer als ${moving ? 500 : 100} KB. Für WhatsApp bitte einen kürzeren Ausschnitt oder ein ruhigeres Motiv wählen.` : format === 'gif' ? 'GIF ist gut zum Teilen. Für einen WhatsApp-Sticker empfiehlt sich der WebP-Export.' : 'PNG ist ein einzelnes Bild mit transparenter Fläche. Für Bewegung WebP oder GIF wählen.';
     const canShare = Boolean(navigator.canShare?.({ files: [resultFile] }));
     const appleTouch = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -251,9 +256,36 @@ async function exportSticker() {
   finally { $('progress').hidden = true; $('export').textContent = 'Sticker erstellen ↗'; setBusy(false); playTime = frozenTime; await draw(frozenTime); }
 }
 $('export').addEventListener('click', () => void exportSticker());
-$('exportOpen').addEventListener('click', () => { if (busy) return; $('exportThumb').src = canvas.toDataURL('image/png'); $('exportDialog').showModal(); });
+function nativeAvailable() {
+  return media.width === media.height && media.width < 512;
+}
+function exportSize() {
+  return $('format').value === 'gif' && nativeAvailable() && $('nativeSize').checked ? media.width : 512;
+}
+function updateExportOptions() {
+  $('gifOptions').hidden = $('format').value !== 'gif';
+  $('gifHint').textContent = {
+    compact: 'Kleinere Datei, ohne Dithering.',
+    high: 'Feinere Farbverläufe mit leichtem Dithering.',
+    maximum: 'Volles Dithering. Größere Datei und längere Verarbeitung.'
+  }[$('gifQuality').value];
+  $('nativeLabel').hidden = !nativeAvailable();
+  $('nativeText').textContent = `Originalgröße verwenden (${media.width} × ${media.height} px)`;
+  $('exportDimensions').textContent = `${exportSize()} × ${exportSize()} px · lokal auf deinem Gerät`;
+}
+$('gifQuality').addEventListener('change', updateExportOptions);
+$('nativeSize').addEventListener('change', updateExportOptions);
+$('exportOpen').addEventListener('click', () => {
+  if (busy) return;
+  updateExportOptions();
+  $('mp4Source').hidden = !media.originalName;
+  if (media.originalName) {
+    $('mp4Download').href = media.video.src;
+    $('mp4Download').download = media.originalName;
+  } else $('mp4Download').removeAttribute('href');
+  $('exportThumb').src = canvas.toDataURL('image/png'); $('exportDialog').showModal(); });
 document.querySelectorAll('[data-format]').forEach(button => button.addEventListener('click', () => {
-  $('format').value = button.dataset.format;
+  $('format').value = button.dataset.format; updateExportOptions();
   document.querySelectorAll('[data-format]').forEach(other => other.setAttribute('aria-pressed', String(other === button)));
 }));
 $('exportDialog').addEventListener('cancel', e => { if (busy) e.preventDefault(); });
