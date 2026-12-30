@@ -32,12 +32,41 @@ export function extractMedia(tweet) {
   }
   return results.slice(0, 8);
 }
-export async function fetchPost(id, fetcher = fetch) {
+async function publicPostFallback(id, fetcher) {
+  const response = await fetcher('https://api.fxtwitter.com/status/' + id, {
+    headers: { Accept: 'application/json', 'User-Agent': 'stickerwerk/0.2 (+https://manuel.tools/stickerwerk/)' },
+    redirect: 'manual', signal: AbortSignal.timeout(8000)
+  });
+  if (!response.ok) { await response.body?.cancel(); return null; }
+  const { code, tweet } = await response.json();
+  if (code !== 200 || tweet?.id !== id || tweet.author?.protected) return null;
+  const { all, photos = [], videos = [] } = tweet.media || {};
+  const items = Array.isArray(all) && all.length ? all : [...photos, ...videos];
+  const media = [];
+  for (const item of items.slice(0, 8)) {
+    const url = safeMediaUrl(item?.url);
+    if (!url) return null; // Never shift indices when an attachment is rejected.
+    const { hostname, pathname } = new URL(url);
+    const photo = item.type === 'photo' && hostname === 'pbs.twimg.com';
+    const video = ['gif', 'video'].includes(item.type) && hostname === 'video.twimg.com' && /\.mp4$/i.test(pathname);
+    if (!photo && !video) return null;
+    media.push({ type: item.type === 'gif' ? 'animated_gif' : item.type, url, width: item.width, height: item.height });
+  }
+  return { id, text: String(tweet.text || '').slice(0, 8000), author: String(tweet.author?.name || '').slice(0, 120),
+    handle: String(tweet.author?.screen_name || '').slice(0, 50), media };
+}
+export async function fetchPost(id, fetcher = fetch, allowFallback = false) {
   const token = ((Number(id) / 1e15) * Math.PI).toString(36).replace(/(0+|\.)/g, '');
   const url = new URL('https://cdn.syndication.twimg.com/tweet-result');
   url.searchParams.set('id', id); url.searchParams.set('lang', 'en'); url.searchParams.set('token', token);
-  const response = await fetcher(url.href, { headers: { Accept: 'application/json', 'User-Agent': 'stickerwerk/0.1 (+https://manuel.tools/stickerwerk/)' }, redirect: 'manual', signal: AbortSignal.timeout(20000) });
+  const response = await fetcher(url.href, { headers: { Accept: 'application/json', 'User-Agent': 'stickerwerk/0.1 (+https://manuel.tools/stickerwerk/)' }, redirect: 'manual', signal: AbortSignal.timeout(13000) });
   if (!response.ok) {
+    await response.body?.cancel();
+    if (response.status === 403 && allowFallback) {
+      const post = await publicPostFallback(id, fetcher).catch(() => null);
+      if (post) return post;
+      throw new ImportError('X lehnt den Abruf ab (HTTP 403). Auch FxTwitter konnte den Post nicht laden. Bitte die Datei direkt importieren.', 502);
+    }
     const message = response.status === 403
       ? 'X lehnt den automatischen Abruf ab (HTTP 403). Bitte die Datei direkt importieren.'
       : `Der X-Abruf ist fehlgeschlagen (HTTP ${response.status}). Bitte die Datei direkt importieren.`;
@@ -81,14 +110,14 @@ export async function handle(request, env = {}, fetcher = fetch) {
   if (request.method !== 'GET') return json({ error: 'Nur lesende Anfragen sind erlaubt.' }, 405, origin);
   try {
     const url = new URL(request.url);
-    if (url.pathname === '/health') return json({ ok: true, service: 'stickerwerk-import', version: '0.1.1' }, 200, origin);
+    if (url.pathname === '/health') return json({ ok: true, service: 'stickerwerk-import', version: '0.2.0' }, 200, origin);
     if (!['/post', '/media'].includes(url.pathname)) throw new ImportError('Unbekannter Importpfad.', 404);
     const id = url.searchParams.get('id'); if (!id || !ID.test(id)) throw new ImportError('Ungültige Post-ID.');
     if (env.REQUEST_RATE_LIMITER) {
       const { success } = await env.REQUEST_RATE_LIMITER.limit({ key: request.headers.get('CF-Connecting-IP') || 'unknown' });
       if (!success) throw new ImportError('Zu viele Abrufe. Bitte in einer Minute erneut versuchen.', 429);
     }
-    const post = await fetchPost(id, fetcher);
+    const post = await fetchPost(id, fetcher, env.FX_FALLBACK === 'true');
     if (url.pathname === '/post') return json({ ...post, media: post.media.map(({ url: _, ...details }) => details) }, 200, origin);
     const index = url.searchParams.get('index');
     if (!/^[0-7]$/.test(index || '') || !post.media[Number(index)]) throw new ImportError('Dieses Medium gibt es in diesem Post nicht.', 404);
