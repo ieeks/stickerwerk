@@ -86,3 +86,39 @@ test('upstream failures report the X HTTP status without claiming the post is mi
     assert.doesNotMatch(error, /Post gerade nicht bereit|gelöscht/);
   }
 });
+
+const exampleId = '2138089997056225373';
+const fallbackEnv = { FX_FALLBACK: 'true' };
+const clip = 'https://video.twimg.com/tweet_video/example.mp4?tag=1';
+const fx = { code: 200, tweet: { id: exampleId, media: { videos: [{ type: 'gif', url: clip }] } } };
+test('shared X video link loads GIF metadata and MP4 after a syndication 403', async () => {
+  assert.equal(postId('https://x.com/orion_designsx/status/2138089997056225373/video/1?s=46'), exampleId);
+  const fetcher = async (url, options) => {
+    assert.equal(options.redirect, 'manual');
+    if (url.startsWith('https://cdn.syndication.twimg.com/')) return new Response(null, { status: 403 });
+    if (url === clip) return new Response('clip', { headers: { 'Content-Type': 'video/mp4' } });
+    assert.equal(url, 'https://api.fxtwitter.com/status/' + exampleId);
+    return Response.json(fx);
+  };
+  const post = await handle(req('/post?id=' + exampleId), fallbackEnv, fetcher);
+  assert.deepEqual((await post.json()).media, [{ type: 'animated_gif' }]);
+  const video = await handle(req('/media?id=' + exampleId + '&index=0'), fallbackEnv, fetcher);
+  assert.equal(video.headers.get('Content-Type'), 'video/mp4');
+  assert.equal(await video.text(), 'clip');
+});
+test('fallback rejects mismatched IDs, protected posts and third-party media', async () => {
+  for (const update of [{ id: '123' }, { author: { protected: true } }, { media: { all: [{ type: 'gif', url: 'https://example.org/a.mp4' }] } }]) {
+    let calls = 0;
+    const result = await handle(req('/media?id=' + exampleId + '&index=0'), fallbackEnv, async () =>
+      ++calls === 1 ? new Response(null, { status: 403 }) : Response.json({ code: 200, tweet: { ...fx.tweet, ...update } }));
+    assert.equal(result.status, 502);
+    assert.equal(calls, 2);
+  }
+});
+test('no fallback for tombstones, missing posts or rate limits', async () => {
+  for (const response of [Response.json({ __typename: 'TweetTombstone' }), new Response(null, { status: 404 }), new Response(null, { status: 429 })]) {
+    let calls = 0;
+    await handle(req('/post?id=' + exampleId), fallbackEnv, async () => { calls++; return response; });
+    assert.equal(calls, 1);
+  }
+});
