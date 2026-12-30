@@ -193,3 +193,12 @@ dialog.sheet .grabber{display:block}
 body[data-view=editor] .status{bottom:24px}
 }
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+
+#gifOptions{margin:0 0 16px}
+#gifQuality{width:100%;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);font-size:16px}
+#gifHint{margin:8px 0;text-align:left}
+#nativeLabel{display:flex;align-items:center;gap:8px;font-size:14px;min-height:40px}
+#nativeSize{width:19px;height:19px;accent-color:var(--ink)}
+#mp4Source{margin-top:14px;text-align:center}
+#mp4Download{background:var(--card);border:1px solid var(--line)}
+#mp4Source small{display:block;font-size:13px;margin-top:6px}
