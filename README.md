@@ -9,10 +9,10 @@ Eigenständiges Sticker-Studio für Manuel. Die fertige `index.html` läuft auf 
 - Ziehen, Zoom, Spiegeln, Ausschnitt, Text mit Kontur, Formen, weißer Rand, Hintergrundfarben.
 - Farbe aus dem Bild entfernen. Das ist Color-Keying für einfarbige Hintergründe; keine KI-Erkennung von Personen oder Objekten.
 - Bewegung: Wackeln, Hüpfen, Pulsieren, Panik; Tempo und Ausschnittwahl für GIFs/Videos.
-- Export: PNG (Einzelbild), GIF, statisches und animiertes WebP. Immer 512 × 512 px, maximal 10 Sekunden Animation.
+- Export: PNG (Einzelbild), GIF, statisches und animiertes WebP. Standardmäßig 512 × 512 px, maximal 10 Sekunden Animation.
 - Chat-Vorschau, lokale Downloads, Teilen auf unterstützten Geräten.
 
-Die Animation wird mit bis zu 12 Bildern/s exportiert. Bei großen WebP-Dateien werden Qualität und zuletzt Bildrate reduziert. Ausschnitte sind auf 5 Sekunden Quellmaterial begrenzt; bei halbem Tempo sind das bis zu 10 Sekunden Export.
+Bei GIF stehen Kompakt (12 Bilder/s), Hoch (Standard, 20 Bilder/s) und Maximum (25 Bilder/s) zur Auswahl. Hoch und Maximum verwenden eine RGB565-Palette mit Floyd-Steinberg-Dithering. Kleinere quadratische GIFs können in Quellgröße exportiert werden. Bei importierten X-MP4s lässt sich unter „Fertig“ der vollständige geladene Clip unverändert speichern. WebP verwendet bis zu 12 Bilder/s. Bei großen WebP-Dateien werden Qualität und zuletzt Bildrate reduziert. Ausschnitte sind auf 5 Sekunden Quellmaterial begrenzt; bei halbem Tempo sind das bis zu 10 Sekunden Export.
 
 ## Veröffentlichte Version
 
