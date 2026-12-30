@@ -5,6 +5,7 @@
   "compatibility_date": "2026-12-11",
   "workers_dev": true,
   "vars": {
+    "FX_FALLBACK": "true",
     "ALLOWED_ORIGINS": "https://manuel.tools,https://ieeks.github.io"
   },
   "ratelimits": [
