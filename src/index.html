@@ -16,7 +16,7 @@
 <input id="file" type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/avif,image/bmp,video/mp4,video/quicktime,video/webm" hidden>
 <div class="start-links"><span class="privacy">Deine Dateien bleiben bei dir</span><button type="button" class="text-button" id="demo">Demo ausprobieren →</button></div>
 </div>
-<footer class="footer"><span>Selbst gemacht. Für den nächsten Chat.<br>Kein Konto · keine Analyse-Tracker · keine Datei-Uploads</span><span><button type="button" id="settingsFooter">X-Import-Einstellungen</button> · <button type="button" id="about">Über stickerwerk.</button><br>v0.2.0 · manuel.tools</span></footer>
+<footer class="footer"><span>Selbst gemacht. Für den nächsten Chat.<br>Kein Konto · keine Analyse-Tracker · keine Datei-Uploads</span><span><button type="button" id="settingsFooter">X-Import-Einstellungen</button> · <button type="button" id="about">Über stickerwerk.</button><br>v0.3.0 · manuel.tools</span></footer>
 </main>
 
 <section class="editor studio" aria-label="Sticker bearbeiten">
@@ -84,15 +84,29 @@
 <dialog id="exportDialog" class="sheet" aria-labelledby="exportTitle">
 <span class="grabber" aria-hidden="true"></span>
 <div class="modal-head"><h2 id="exportTitle">Exportieren</h2><button type="button" class="close" data-close="exportDialog" aria-label="Schließen"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-<div class="export-summary"><img id="exportThumb" alt="" width="64" height="64"><div><strong>Dein Sticker</strong><small>512 × 512 px · lokal auf deinem Gerät</small></div></div>
+<div class="export-summary"><img id="exportThumb" alt="" width="64" height="64"><div><strong>Dein Sticker</strong><small id="exportDimensions">512 × 512 px · lokal auf deinem Gerät</small></div></div>
 <p class="field-label" id="formatLabel">Format</p>
 <div class="format-list" role="group" aria-labelledby="formatLabel">
 <button type="button" class="format-option" data-format="webp" aria-pressed="true"><span><strong>WebP · Sticker</strong><small>Für WhatsApp · animiert bis 500 KB</small></span><span class="radio" aria-hidden="true"></span></button>
 <button type="button" class="format-option" data-format="gif" aria-pressed="false"><span><strong>GIF · animiert</strong><small>Zum Teilen und für Fotos</small></span><span class="radio" aria-hidden="true"></span></button>
 <button type="button" class="format-option" data-format="png" aria-pressed="false"><span><strong>PNG · Bild</strong><small>Einzelbild, transparenter Hintergrund</small></span><span class="radio" aria-hidden="true"></span></button>
 </div>
+<div id="gifOptions" hidden>
+<label class="field-label" for="gifQuality">GIF-Qualität</label>
+<select id="gifQuality">
+<option value="compact">Kompakt · 12 Bilder/s</option>
+<option value="high" selected>Hoch · 20 Bilder/s</option>
+<option value="maximum">Maximum · 25 Bilder/s</option>
+</select>
+<p class="note" id="gifHint"></p>
+<label id="nativeLabel" hidden><input type="checkbox" id="nativeSize"> <span id="nativeText"></span></label>
+</div>
 <input type="hidden" id="format" value="webp">
 <button class="primary wide" id="export" type="button">Sticker erstellen ↗</button>
+<div id="mp4Source" hidden>
+<a class="download" id="mp4Download" download>Original herunterladen (MP4) ↓</a>
+<small>Ganzer X-Clip ohne Zuschnitt oder Bearbeitung</small>
+</div>
 <div class="progress" id="progress" role="progressbar" aria-label="Sticker wird erstellt" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden><span id="progressFill"></span></div>
 </dialog>
 
